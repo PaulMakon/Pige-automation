@@ -43,7 +43,13 @@ def capture_preview(iframe_url: str, out_path: str) -> str:
 
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True, args=["--no-sandbox"])
+        # autoplay-policy : sans ça, Chromium headless bloque le lancement
+        # auto des vidéos (même muettes) → Meta affiche son propre écran
+        # d'erreur lecture ("Nous rencontrons des problèmes...") à la capture
+        # au lieu du visuel — le créa apparaît alors blanc dans le deck.
+        browser = p.chromium.launch(headless=True, args=[
+            "--no-sandbox", "--autoplay-policy=no-user-gesture-required",
+        ])
         context = browser.new_context(
             viewport=VIEWPORT,
             device_scale_factor=DEVICE_SCALE,
