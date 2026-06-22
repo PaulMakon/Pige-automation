@@ -9,7 +9,15 @@ réutilisant les mêmes briques que `prefect-automation/` (token Meta, NocoDB, G
 Google), mais **sans dépendance d'import** : le package `pige/` est autonome.
 
 > **Statut : déployé en prod (Cloud Run Job) le 22 juin 2026.** Écritures NocoDB actives
-> (lien Slides anti-doublon + previews Meta).
+> (lien Slides anti-doublon + previews Meta). Planification pilote : lundi-vendredi 15h.
+
+**Créas vidéo — relais maison (pilote) :** le CDN vidéo Meta bloque les requêtes
+depuis les IP Google Cloud. En attendant une décision d'équipe (proxy résidentiel
+payant vs solution maison), le conteneur Cloud Run rejoint un réseau Tailscale et
+relaie les requêtes vidéo via le poste de Paul (`local-relay/`, toujours allumé
+lun-ven). Si cette machine est éteinte/déconnectée, repli automatique sur la
+vignette statique Meta — jamais de plantage. Voir `local-relay/relay.py` et
+`entrypoint.sh` pour le détail.
 
 ---
 

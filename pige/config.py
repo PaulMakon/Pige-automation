@@ -4,9 +4,19 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ── Secret blocks Prefect ────────────────────────────────────────────────────
-SECRET_META_TOKEN   = "meta-access-token"
-SECRET_NOCODB_TOKEN = "nocodb-api-token"
-SECRET_SLIDES_SA    = "analyste-bilan-service-account-str"
+SECRET_META_TOKEN      = "meta-access-token"
+SECRET_NOCODB_TOKEN    = "nocodb-api-token"
+SECRET_SLIDES_SA       = "analyste-bilan-service-account-str"
+SECRET_TAILSCALE_KEY   = "pige-tailscale-authkey"
+SECRET_RELAY_TOKEN     = "pige-relay-token"
+
+# ── Relais vidéo (contournement blocage CDN Meta sur IP datacenter) ──────────
+# IP Tailscale stable de la machine relais (poste de Paul) + proxy local
+# exposé par tailscaled dans le conteneur (cf. entrypoint.sh). Si le relais
+# est inaccessible (machine éteinte, Tailscale down), on retombe sur la
+# vignette statique Meta — cf. pige/screenshot.py et flows/pige_meta.py.
+RELAY_URL   = "http://100.125.242.95:8899"
+RELAY_PROXY = "http://localhost:1055"
 
 # ── NocoDB ───────────────────────────────────────────────────────────────────
 NOCODB_BASE_URL = "https://app.nocodb.com"

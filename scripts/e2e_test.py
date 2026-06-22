@@ -19,7 +19,7 @@ def e2e():
         headers=H).json()
     camp = nocodb.get_campaign(322, H)
     with tempfile.TemporaryDirectory() as wd:
-        tr = F._render_task(task, camp, tok, wd, H)
+        tr = F._render_task(task, camp, tok, wd, H, F._relay_token())
         print("TaskRender:", None if not tr else {p: len(c) for p, c in tr.by_platform.items()})
         specs = plan_campaign([tr])
         print("specs:", [("CINEMA" if s.cinema else f"{s.n_phones}tel", s.platform) for s in specs])

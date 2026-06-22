@@ -32,11 +32,15 @@ deployments:
     name: Cloud Run Job
     job_variables:
       image: europe-west1-docker.pkg.dev/kbn-data-hub/prefect-oss-cloud-run/pige-meta:latest
+      env:
+        # Rejoint le tailnet au démarrage (cf. entrypoint.sh) pour relayer les
+        # requêtes vidéo Meta via une machine de l'équipe (pas de TAILSCALE_AUTHKEY
+        # → le conteneur tourne sans, repli automatique sur la vignette statique).
+        TAILSCALE_AUTHKEY: '{{ prefect.blocks.secret.pige-tailscale-authkey }}'
   parameters:
     only_campaign: 0
     limit: 0
-  schedules: []
-  # Pour un scan quotidien à 8h Europe/Paris, remplacer schedules par :
-  # schedules:
-  # - cron: "0 8 * * *"
-  #   timezone: "Europe/Paris"
+  # Pilote : lundi-vendredi 15h (Paul partage avec l'équipe avant généralisation).
+  schedules:
+  - cron: "0 15 * * 1-5"
+    timezone: "Europe/Paris"

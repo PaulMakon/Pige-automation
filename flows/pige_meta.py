@@ -44,8 +44,19 @@ def _resolve_adset(task: dict, campaign: dict, token: str) -> tuple[str, str] | 
     return None
 
 
+def _relay_token() -> str | None:
+    """Jeton du relais vidéo (cf. local-relay/relay.py) — None si le secret
+    n'existe pas (déploiement sans relais configuré, ex : avant ce projet)."""
+    from prefect.blocks.system import Secret
+    try:
+        return Secret.load(config.SECRET_RELAY_TOKEN).get()
+    except Exception:
+        return None
+
+
 # ── Rendu d'une tâche (adset) : previews → screenshots → GCS ─────────────────
-def _render_task(task: dict, campaign: dict, token: str, workdir: str, headers: dict) -> TaskRender | None:
+def _render_task(task: dict, campaign: dict, token: str, workdir: str, headers: dict,
+                  relay_token: str | None) -> TaskRender | None:
     logger = get_run_logger()
     resolved = _resolve_adset(task, campaign, token)
     if not resolved:
@@ -84,9 +95,21 @@ def _render_task(task: dict, campaign: dict, token: str, workdir: str, headers: 
         for ad in ads:
             ad_id = ad["id"]
             if ad_id in video_thumbs:
-                if video_thumbs[ad_id] is None:
-                    continue
-                data, content_type = video_thumbs[ad_id], "image/jpeg"
+                data = content_type = None
+                if relay_token:
+                    try:
+                        iframe = meta.get_preview_iframe_url(ad_id, ad_format, token)
+                        png = os.path.join(workdir, f"{adset_id}_{platform}_{ad_id}_live.png")
+                        data = screenshot.capture_preview_via_relay_bytes(
+                            iframe, png, config.RELAY_URL, relay_token, config.RELAY_PROXY)
+                        content_type = "image/png"
+                        logger.info(f"  aperçu live (relais) OK pour ad {ad_id}")
+                    except Exception as e:
+                        logger.warning(f"  aperçu live indisponible pour ad {ad_id} ({e}) → vignette statique.")
+                if data is None:
+                    if video_thumbs[ad_id] is None:
+                        continue
+                    data, content_type = video_thumbs[ad_id], "image/jpeg"
             else:
                 iframe = meta.get_preview_iframe_url(ad_id, ad_format, token)  # éphémère
                 png = os.path.join(workdir, f"{adset_id}_{platform}_{ad_id}.png")
@@ -118,6 +141,7 @@ def task_process_campaign(campaign_id, tasks: list[dict]) -> str | None:
     logger = get_run_logger()
     headers = nocodb.get_headers()
     token = meta.get_token()
+    relay_token = _relay_token()
     campaign = nocodb.get_campaign(campaign_id, headers)
 
     cover_nom = meta.clean_campaign_title(
@@ -127,7 +151,7 @@ def task_process_campaign(campaign_id, tasks: list[dict]) -> str | None:
         renders = []
         annee = None
         for t in tasks:
-            tr = _render_task(t, campaign, token, workdir, headers)
+            tr = _render_task(t, campaign, token, workdir, headers, relay_token)
             if tr:
                 renders.append(tr)
                 annee = annee or meta.year_from_adset_name(t.get("Nom adset") or "")
