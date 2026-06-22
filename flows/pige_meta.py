@@ -186,6 +186,9 @@ def pige_meta(only_campaign: int = 0, limit: int = 0):
     limit         : nb max de campagnes (0 = toutes).
     """
     logger = get_run_logger()
+    from pige import tailscale_relay
+    tailscale_relay.ensure_connected(os.environ.get("TAILSCALE_AUTHKEY"))
+
     tasks = task_select()
     groups = nocodb.group_by_campaign(tasks)
 

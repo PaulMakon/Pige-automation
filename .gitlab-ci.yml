@@ -25,7 +25,6 @@ build-image:
       changes:
         - Dockerfile
         - requirements.txt
-        - entrypoint.sh
   script:
     - gcloud auth activate-service-account --key-file="$GCP_SA_KEY"
     - gcloud config set project kbn-data-hub
