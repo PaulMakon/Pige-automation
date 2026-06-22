@@ -52,7 +52,9 @@ deploy-prefect:
       changes:
         - prefect.yaml
   script:
-    - pip install --no-cache-dir prefect==3.1.14
+    # requirements.txt (pas juste `pip install prefect`) : il contient le fix
+    # importlib_metadata, sans quoi le CLI `prefect` plante au démarrage.
+    - pip install --no-cache-dir -r requirements.txt
     # `prefect deploy` (CLI) lit la section `pull:` de prefect.yaml — contrairement
     # à `flow.deploy()` en Python, qui l'ignore silencieusement (piège vécu en test).
     - prefect deploy --name pige-meta
