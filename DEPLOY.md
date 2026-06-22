@@ -87,5 +87,7 @@ dans `prefect.yaml` (ou ajouter `cron="0 8 * * *"` dans `.deploy()`), puis redé
 - L'app Meta est en tier **`development_access`** → quota d'appels bas. Le flow
   back-off (rate limit 300/600/900s, transients 5/15/30s) et isole par campagne,
   mais demander l'**advanced access** serait plus confortable.
-- `record_pige` / `record_previews` sont **actifs** : chaque run écrit le lien
-  Slides (anti-doublon, `📸 Pige`) et les liens preview Meta (`Previews`) dans NocoDB.
+- `record_pige` est **actif** : chaque run écrit le lien Slides (anti-doublon,
+  `📸 Pige`, champ URL) dans NocoDB. `record_previews` (`Previews`) reste en
+  DRY-RUN — ce champ est de type Attachment côté NocoDB, incompatible avec un
+  lien fb.me brut (cf. commentaire dans `pige/nocodb.py`).

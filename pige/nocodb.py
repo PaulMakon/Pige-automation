@@ -1,6 +1,8 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# NOCODB — sélection des tâches à piger + écriture du résultat (lien Slides
-# anti-doublon + liens preview Meta).
+# NOCODB — sélection des tâches à piger + écriture du résultat.
+# `record_pige` (lien Slides, champ URL, anti-doublon) est ACTIF.
+# `record_previews` reste en DRY-RUN : `Previews` est un champ Attachment,
+# incompatible avec un lien fb.me (cf. commentaire dans la fonction).
 # ─────────────────────────────────────────────────────────────────────────────
 import requests
 
@@ -99,12 +101,21 @@ def record_pige(task_id, slides_url: str, headers: dict) -> None:
 
 def record_previews(task_id, preview_links: list[str], headers: dict) -> None:
     """Écrit le(s) lien(s) de preview Meta dans `Previews` (par tâche).
-    Ne touche PAS `Pige modèle`."""
+    Ne touche PAS `Pige modèle`.
+
+    >>> EN DRY-RUN : `Previews` est un champ Attachment dans NocoDB, pas
+    >>> texte/URL — y écrire une chaîne brute renvoie 400 ERR_INVALID_ATTACHMENT_JSON.
+    >>> Et même avec le bon format JSON ([{"url":..., "title":...}]), NocoDB
+    >>> re-télécharge le contenu de l'URL pour l'héberger comme attachement ;
+    >>> un lien fb.me pointe vers une page de redirection/aperçu interactif
+    >>> Meta (pas un fichier), donc le résultat hébergé serait inutilisable.
+    >>> À activer une fois le type de champ tranché côté NocoDB (cf. config.py).
+    """
     value = "\n".join(l for l in preview_links if l)
-    r = requests.patch(
-        f"{_url(config.TABLE_TASKS)}/{task_id}",
-        headers=headers,
-        json={config.PREVIEWS_FIELD: value},
-    )
-    r.raise_for_status()
-    print(f"[NocoDB] tâche {task_id} → {config.PREVIEWS_FIELD} = {value!r}")
+    print(f"[DRY-RUN NocoDB] tâche {task_id} → {config.PREVIEWS_FIELD} = {value!r}")
+    # r = requests.patch(
+    #     f"{_url(config.TABLE_TASKS)}/{task_id}",
+    #     headers=headers,
+    #     json={config.PREVIEWS_FIELD: value},
+    # )
+    # r.raise_for_status()

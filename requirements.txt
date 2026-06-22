@@ -1,5 +1,9 @@
 # Pige Meta — dépendances de production
 prefect==3.1.14
+importlib_metadata  # requis par prefect.workers.base mais absent des deps
+                     # transitives sur Python 3.10 (borne python_version<3.10
+                     # dans le packaging de prefect, alors que l'image tourne
+                     # exactement en 3.10.12) — déclaré ici explicitement.
 requests==2.32.3
 playwright==1.49.1
 google-api-python-client==2.160.0
