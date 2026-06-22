@@ -66,6 +66,16 @@ def _render_task(task: dict, campaign: dict, token: str, workdir: str, headers: 
         return None
     ads = ads[:config.MAX_CREAS]
 
+    # Vignette vidéo : récupérée UNE fois par ad (indépendante de la plateforme),
+    # contourne le blocage du CDN vidéo Meta sur les IP Cloud Run (cf. meta.py).
+    video_thumbs: dict[str, bytes | None] = {}
+    for ad in ads:
+        video_id, thumb = meta.get_video_thumbnail(ad["id"], token)
+        if video_id:
+            video_thumbs[ad["id"]] = thumb
+            if thumb is None:
+                logger.warning(f"Ad {ad['id']} (vidéo {video_id}) : pas de vignette dispo → skip.")
+
     tr = TaskRender(task_id=task.get("Id"), format_label=fmt, variant=variant, base_title=base_title)
     preview_links: list[str] = []
     for platform in platforms:
@@ -73,10 +83,15 @@ def _render_task(task: dict, campaign: dict, token: str, workdir: str, headers: 
         rendered = []
         for ad in ads:
             ad_id = ad["id"]
-            iframe = meta.get_preview_iframe_url(ad_id, ad_format, token)  # éphémère
-            png = os.path.join(workdir, f"{adset_id}_{platform}_{ad_id}.png")
-            data = screenshot.capture_preview_bytes(iframe, png)
-            url = gcs.upload_png(data, f"{adset_id}_{platform}_{ad_id}")
+            if ad_id in video_thumbs:
+                if video_thumbs[ad_id] is None:
+                    continue
+                data, content_type = video_thumbs[ad_id], "image/jpeg"
+            else:
+                iframe = meta.get_preview_iframe_url(ad_id, ad_format, token)  # éphémère
+                png = os.path.join(workdir, f"{adset_id}_{platform}_{ad_id}.png")
+                data, content_type = screenshot.capture_preview_bytes(iframe, png), "image/png"
+            url = gcs.upload_png(data, f"{adset_id}_{platform}_{ad_id}", content_type=content_type)
             # preview_shareable_link déjà récupéré avec la liste des ads (1 appel en moins)
             shareable = ad.get("preview_shareable_link")
             if shareable:

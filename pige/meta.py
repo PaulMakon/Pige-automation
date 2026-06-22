@@ -190,6 +190,32 @@ def get_preview_iframe_url(object_id: str, ad_format: str, token: str) -> str:
     return html.unescape(m.group(1))   # &amp; → &
 
 
+def get_video_thumbnail(ad_id: str, token: str, width: int = 630, height: int = 1200) -> tuple[str | None, bytes | None]:
+    """Si la créa de l'ad est une vidéo, renvoie (video_id, bytes JPEG de la
+    vignette) ; sinon (None, None) (créa image → garder le flux preview+Playwright).
+
+    Contourne le blocage du CDN vidéo Meta sur les IP datacenter (confirmé :
+    `video-*.fbcdn.net` rejette les requêtes depuis Cloud Run avec ERR_ABORTED,
+    alors que le serveur d'images `scontent-*.fbcdn.net` répond normalement).
+    Le téléchargement direct du fichier vidéo via l'API (`source` sur l'objet
+    Video) nécessite une permission Meta non accordée à ce token — la vignette
+    est la solution disponible immédiatement."""
+    data = _get(ad_id, token, fields=(
+        f"creative.thumbnail_width({width}).thumbnail_height({height})"
+        "{thumbnail_url,video_id}"
+    ))
+    creative = data.get("creative") or {}
+    video_id = creative.get("video_id")
+    if not video_id:
+        return None, None
+    thumb_url = creative.get("thumbnail_url")
+    if not thumb_url:
+        return video_id, None
+    resp = requests.get(thumb_url, timeout=15)
+    resp.raise_for_status()
+    return video_id, resp.content
+
+
 def get_preview_shareable_link(ad_id: str, token: str) -> str | None:
     """Lien partageable durable (champ stocké dans `Previews` côté NocoDB)."""
     data = _get(ad_id, token, fields="preview_shareable_link")

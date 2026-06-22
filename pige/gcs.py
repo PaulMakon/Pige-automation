@@ -20,14 +20,17 @@ def _client():
     return storage.Client(credentials=creds, project=project)
 
 
-def upload_png(data: bytes, name_hint: str) -> str:
-    """Upload des octets PNG → renvoie l'URL publique stable."""
+def upload_png(data: bytes, name_hint: str, content_type: str = "image/png") -> str:
+    """Upload des octets image → renvoie l'URL publique stable.
+    `content_type` : "image/png" (captures Playwright) ou "image/jpeg"
+    (vignettes vidéo Meta) — doit correspondre aux octets réels."""
+    ext = "jpg" if content_type == "image/jpeg" else "png"
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
     safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in name_hint)[:80]
-    blob_name = f"{config.GCS_PREFIX}/{ts}_{safe}.png"
+    blob_name = f"{config.GCS_PREFIX}/{ts}_{safe}.{ext}"
 
     bucket = _client().bucket(config.GCS_BUCKET)
     blob = bucket.blob(blob_name)
-    blob.upload_from_string(data, content_type="image/png")
+    blob.upload_from_string(data, content_type=content_type)
     # Le bucket konbini-nocodb-storage sert déjà des URLs publiques directes.
     return f"https://storage.googleapis.com/{config.GCS_BUCKET}/{blob_name}"

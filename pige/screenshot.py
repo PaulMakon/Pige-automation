@@ -37,24 +37,6 @@ def _dismiss_cookie_banner(page, timeout_s: float = 8.0) -> bool:
     return False
 
 
-def _debug_video_state(page) -> str:
-    """Diagnostic temporaire : état du <video> (toutes frames) au moment de la capture."""
-    states = []
-    for frame in page.frames:
-        try:
-            n = frame.evaluate('document.querySelectorAll("video").length')
-            if n:
-                info = frame.evaluate('''() => {
-                    const v = document.querySelector("video");
-                    return {readyState: v.readyState, networkState: v.networkState,
-                            paused: v.paused, error: v.error ? v.error.code : null};
-                }''')
-                states.append(info)
-        except Exception as e:
-            states.append({"frame_error": str(e)[:100]})
-    return f"video_states={states}" if states else "no_video_element"
-
-
 def capture_preview(iframe_url: str, out_path: str) -> str:
     """Ouvre l'URL d'iframe Meta et écrit un PNG. Retourne le chemin."""
     from playwright.sync_api import sync_playwright
@@ -76,11 +58,10 @@ def capture_preview(iframe_url: str, out_path: str) -> str:
         page = context.new_page()
         # networkidle : on laisse la page (et le bandeau cookies) se charger.
         page.goto(iframe_url, wait_until="networkidle", timeout=45_000)
-        dismissed = _dismiss_cookie_banner(page)
+        _dismiss_cookie_banner(page)
         page.wait_for_timeout(2_500)   # laisse la story (image/vidéo) se peindre
         # filet : si un bandeau réapparaît, on le referme avant la capture
         _dismiss_cookie_banner(page, timeout_s=1.5)
-        print(f"[debug screenshot] cookie_dismissed={dismissed} {_debug_video_state(page)}")
         page.screenshot(path=out_path, full_page=True)
         context.close()
         browser.close()
