@@ -28,7 +28,21 @@ build-image:
   script:
     - gcloud auth activate-service-account --key-file="$GCP_SA_KEY"
     - gcloud config set project kbn-data-hub
-    - gcloud builds submit --tag "$IMAGE" .
+    # --async + poll plutôt que laisser gcloud streamer les logs/bloquer :
+    # streamer exige que l'appelant soit Viewer/Owner du projet, ce qu'on ne
+    # veut pas accorder à ce SA juste pour ça.
+    - BUILD_ID=$(gcloud builds submit --async --tag "$IMAGE" . --format="value(id)")
+    - echo "Build $BUILD_ID soumis, attente du résultat..."
+    - |
+      while true; do
+        BUILD_STATUS=$(gcloud builds describe "$BUILD_ID" --format="value(status)")
+        echo "status=$BUILD_STATUS"
+        case "$BUILD_STATUS" in
+          SUCCESS) exit 0 ;;
+          FAILURE|INTERNAL_ERROR|TIMEOUT|CANCELLED|EXPIRED) exit 1 ;;
+        esac
+        sleep 10
+      done
 
 deploy-prefect:
   stage: deploy
@@ -38,5 +52,7 @@ deploy-prefect:
       changes:
         - prefect.yaml
   script:
-    - pip install --no-cache-dir -r requirements.txt
-    - python flows/pige_meta.py --deploy
+    - pip install --no-cache-dir prefect==3.1.14
+    # `prefect deploy` (CLI) lit la section `pull:` de prefect.yaml — contrairement
+    # à `flow.deploy()` en Python, qui l'ignore silencieusement (piège vécu en test).
+    - prefect deploy --name pige-meta
