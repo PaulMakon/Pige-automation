@@ -1,0 +1,42 @@
+# CI/CD — pige-automatisation
+#
+# Le code est cloné au runtime par Prefect (git_clone dans prefect.yaml) : un
+# push sur main avec seulement des changements dans pige/ ou flows/ n'a donc
+# besoin d'AUCUN job CI, le prochain run du flow clonera direct la nouvelle
+# version. Les 2 jobs ci-dessous ne se déclenchent que sur les changements qui
+# nécessitent vraiment une action :
+#   - build-image  : Dockerfile / requirements.txt → rebuild + push l'image
+#                    Chromium sur Artifact Registry.
+#   - deploy-prefect : prefect.yaml → ré-applique la config de déploiement
+#                    (work pool, image, schedules, paramètres...).
+
+stages:
+  - build
+  - deploy
+
+variables:
+  IMAGE: europe-west1-docker.pkg.dev/kbn-data-hub/prefect-oss-cloud-run/pige-meta:latest
+
+build-image:
+  stage: build
+  image: google/cloud-sdk:slim
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - Dockerfile
+        - requirements.txt
+  script:
+    - gcloud auth activate-service-account --key-file="$GCP_SA_KEY"
+    - gcloud config set project kbn-data-hub
+    - gcloud builds submit --tag "$IMAGE" .
+
+deploy-prefect:
+  stage: deploy
+  image: python:3.12-slim
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - prefect.yaml
+  script:
+    - pip install --no-cache-dir -r requirements.txt
+    - python flows/pige_meta.py --deploy

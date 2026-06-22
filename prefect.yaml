@@ -1,0 +1,42 @@
+name: pige-automatisation
+prefect-version: 3
+
+# L'image (Playwright/Chromium + dépendances) est construite via Cloud Build,
+# PAS par Prefect (cf DEPLOY.md). On la référence en job_variables.image pour
+# surcharger uniquement ce déploiement ; les autres flows gardent l'image de base.
+# Le CODE n'est PAS baké dans l'image : il est cloné à chaque run (pull ci-dessous),
+# donc une modif de pige/ ou flows/ poussée sur main est prise en compte au run
+# suivant sans rebuild Docker. Seul un changement de requirements.txt/Dockerfile
+# nécessite un rebuild (cf .gitlab-ci.yml).
+build:
+push:
+
+pull:
+- prefect.deployments.steps.git_clone:
+    id: git-clone-step
+    repository: https://gitlab.com/paul.feudjiomakon/pige-automatisation.git
+    branch: main
+    access_token: '{{ prefect.blocks.secret.prefect-konbini-git-token }}'
+- prefect.deployments.steps.pip_install_requirements:
+    directory: '{{ git-clone-step.directory }}'
+    requirements_file: requirements.txt
+    stream_output: true
+
+deployments:
+- name: pige-meta
+  entrypoint: flows/pige_meta.py:pige_meta
+  description: >
+    Pige les campagnes Social Display (Status=EN COURS DE SPONSORISATION) :
+    previews Meta → screenshots Playwright → 1 Google Slides par campagne.
+  work_pool:
+    name: Cloud Run Job
+    job_variables:
+      image: europe-west1-docker.pkg.dev/kbn-data-hub/prefect-oss-cloud-run/pige-meta:latest
+  parameters:
+    only_campaign: 0
+    limit: 0
+  schedules: []
+  # Pour un scan quotidien à 8h Europe/Paris, remplacer schedules par :
+  # schedules:
+  # - cron: "0 8 * * *"
+  #   timezone: "Europe/Paris"

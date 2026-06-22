@@ -1,0 +1,4 @@
+playwright==1.49.1
+requests==2.32.3
+# prefect est optionnel : seulement si on charge le token Meta depuis le Secret block.
+# Sinon passer le token via la variable d'env META_ACCESS_TOKEN.
