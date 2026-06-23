@@ -6,6 +6,9 @@ importlib_metadata  # requis par prefect.workers.base mais absent des deps
                      # exactement en 3.10.12) — déclaré ici explicitement.
 requests==2.32.3
 playwright==1.49.1
+Pillow==12.2.0   # rognage des marges blanches de la capture (pige/screenshot.py
+                 # _trim_borders) ; sans lui l'import PIL échoue silencieusement
+                 # en prod → bande blanche conservée sous/à droite de la story.
 google-api-python-client==2.160.0
 google-auth==2.38.0
 google-cloud-storage==2.19.0
