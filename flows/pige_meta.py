@@ -175,6 +175,8 @@ def pige_meta(only_campaign: int = 0, limit: int = 0):
     logger = get_run_logger()
 
     tasks = task_select()
+    # Complète les paires Cinéma (Actu/Date) même si une variante a changé de statut.
+    tasks = nocodb.add_cinema_siblings(tasks, nocodb.get_headers())
     groups = nocodb.group_by_campaign(tasks)
 
     if only_campaign:

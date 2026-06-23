@@ -67,6 +67,62 @@ def group_by_campaign(tasks: list[dict]) -> dict:
     return groups
 
 
+def add_cinema_siblings(tasks: list[dict], headers: dict) -> list[dict]:
+    """Complète les paires Cinéma : pour chaque tâche `_Actu`/`_Date` sélectionnée,
+    ajoute sa jumelle (même campagne + même titre de base + variante opposée) si
+    elle manque, **quel que soit son statut** — sinon la slide Cinéma serait
+    incomplète quand les deux variantes ont des cycles de vie décalés (ex. Actu
+    déjà en `BILAN FAIT` alors que Date est encore `EN COURS`)."""
+    from . import meta
+
+    selected_ids = {t.get("Id") for t in tasks}
+    # Indexe les variantes Cinéma déjà présentes : (campagne, titre_base) → {variantes}
+    present: dict = {}
+    for t in tasks:
+        name = t.get("Nom adset") or ""
+        var = meta.variant_from_adset_name(name)
+        if not var:
+            continue
+        key = (t.get("ADVERTISING_CAMPAIGNS_id"), meta.base_title_from_adset_name(name))
+        present.setdefault(key, set()).add(var)
+
+    extras = []
+    for (cid, base), variants in present.items():
+        missing = {"actu", "date"} - variants
+        if not missing or cid is None:
+            continue  # paire déjà complète (ou pas de campagne)
+        sib = _find_sibling(cid, base, missing, selected_ids, headers)
+        if sib:
+            extras.append(sib)
+            selected_ids.add(sib.get("Id"))
+
+    if extras:
+        ids = ", ".join(str(e.get("Id")) for e in extras)
+        print(f"[NocoDB] +{len(extras)} jumelle(s) Cinéma ajoutée(s) hors statut éligible : {ids}")
+    return tasks + extras
+
+
+def _find_sibling(campaign_id, base_title: str, wanted_variants: set,
+                  exclude_ids: set, headers: dict) -> dict | None:
+    """Cherche dans la campagne une tâche SOCIAL DISPLAY (tout statut) dont la
+    variante ∈ wanted_variants et le titre de base == base_title."""
+    from . import meta
+
+    data = requests.get(_url(config.TABLE_TASKS), headers=headers, params={
+        "where": f"(ADVERTISING_CAMPAIGNS_id,eq,{campaign_id})", "limit": 200,
+    }).json()
+    for t in data.get("list", []):
+        if t.get("Id") in exclude_ids:
+            continue
+        if str(t.get("Type de Tâche") or "").strip().upper() != config.TASK_TYPE_PIGE:
+            continue
+        name = t.get("Nom adset") or ""
+        if (meta.variant_from_adset_name(name) in wanted_variants
+                and meta.base_title_from_adset_name(name) == base_title):
+            return t
+    return None
+
+
 # ── Écriture (anti-doublon + traces) ─────────────────────────────────────────
 def record_pige(task_id, slides_url: str, headers: dict) -> None:
     """Écrit l'URL Slides dans `📸 Pige` (anti-doublon, par tâche)."""
