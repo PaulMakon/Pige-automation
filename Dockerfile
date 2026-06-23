@@ -16,15 +16,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Chromium est déjà présent dans l'image ; on s'assure juste de la cohérence.
 RUN python -m playwright install chromium
 
-# Tailscale : binaires installés ici, mais lancés depuis le code Python
-# (pige/tailscale_relay.py), PAS via un ENTRYPOINT/CMD Docker — le worker
-# Prefect Cloud Run impose son propre `command` au conteneur ("prefect
-# flow-run execute"), qui écrase tout ENTRYPOINT custom de l'image (vérifié :
-# job_configuration.command est toujours rempli, jamais vide). Relaie les
-# requêtes vidéo Meta via une machine de l'équipe (cf. pige/screenshot.py —
-# le CDN vidéo de Meta bloque les IP datacenter Google Cloud).
-RUN curl -fsSL https://pkgs.tailscale.com/stable/ubuntu/jammy.noarmor.gpg \
-      -o /usr/share/keyrings/tailscale-archive-keyring.gpg \
-    && curl -fsSL https://pkgs.tailscale.com/stable/ubuntu/jammy.tailscale-keyring.list \
-      -o /etc/apt/sources.list.d/tailscale.list \
-    && apt-get update && apt-get install -y tailscale && rm -rf /var/lib/apt/lists/*
+# Google Chrome (channel "chrome") : contrairement au Chromium fourni par
+# Playwright, il embarque les codecs propriétaires H.264/AAC — indispensable
+# pour décoder les créas vidéo Meta (mp4 H.264). Sans lui, le <video> ne décode
+# pas et Meta affiche son écran d'erreur → capture blanche. (Diagnostiqué en
+# vrai dans cette image Cloud Run le 23/06/2026 : le CDN vidéo Meta n'était PAS
+# bloqué, c'était bien un défaut de codec côté navigateur.)
+RUN python -m playwright install --with-deps chrome

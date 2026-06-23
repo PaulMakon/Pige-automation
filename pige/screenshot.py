@@ -43,11 +43,14 @@ def capture_preview(iframe_url: str, out_path: str) -> str:
 
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
-        # autoplay-policy : sans ça, Chromium headless bloque le lancement
-        # auto des vidéos (même muettes) → Meta affiche son propre écran
-        # d'erreur lecture ("Nous rencontrons des problèmes...") à la capture
-        # au lieu du visuel — le créa apparaît alors blanc dans le deck.
-        browser = p.chromium.launch(headless=True, args=[
+        # channel="chrome" : Google Chrome (codecs H.264/AAC propriétaires),
+        # PAS le Chromium de Playwright qui ne décode pas le H.264 → les créas
+        # vidéo Meta (mp4) afficheraient l'écran d'erreur Meta et seraient
+        # blanches dans le deck (diagnostiqué en prod le 23/06/2026). Chrome est
+        # installé dans l'image via le Dockerfile (`playwright install chrome`).
+        # autoplay-policy : sans ça, le navigateur headless bloque le lancement
+        # auto des vidéos (même muettes) → là encore écran d'erreur Meta.
+        browser = p.chromium.launch(headless=True, channel="chrome", args=[
             "--no-sandbox", "--autoplay-policy=no-user-gesture-required",
         ])
         context = browser.new_context(
@@ -91,84 +94,4 @@ def _trim_borders(path: str) -> None:
 def capture_preview_bytes(iframe_url: str, out_path: str) -> bytes:
     """Comme capture_preview mais renvoie aussi les octets PNG (pour GCS)."""
     capture_preview(iframe_url, out_path)
-    return Path(out_path).read_bytes()
-
-
-# ── Relais vidéo (machine non-datacenter) ────────────────────────────────────
-# Le CDN vidéo Meta (`video-*.fbcdn.net`) bloque les requêtes depuis les IP
-# Google Cloud (confirmé). Pour les créas vidéo, on intercepte ces requêtes
-# dans Chromium et on les fait suivre par un relais HTTP tournant sur une
-# machine de l'équipe (cf. local-relay/relay.py), joignable via Tailscale
-# (proxy local exposé par tailscaled dans le conteneur — cf. entrypoint.sh).
-# Si le relais est down (machine éteinte) ou que la vidéo échoue malgré tout,
-# on lève — l'appelant retombe sur la vignette statique Meta.
-_VIDEO_CDN_MARKERS = (".mp4", "/v/t2/")
-_ERROR_TEXT_MARKER = "problèmes"   # « Nous rencontrons des problèmes pour lire cette vidéo »
-
-
-def _relay_available(relay_url: str, proxy: str, timeout: float = 5.0) -> bool:
-    import requests
-    try:
-        r = requests.get(f"{relay_url}/health", proxies={"http": proxy, "https": proxy}, timeout=timeout)
-        return r.status_code == 200
-    except Exception:
-        return False
-
-
-def capture_preview_via_relay(iframe_url: str, out_path: str,
-                               relay_url: str, relay_token: str, proxy: str) -> str:
-    """Capture l'aperçu live (avec tout le chrome Instagram/Facebook) en
-    relayant les requêtes vers le CDN vidéo Meta via une machine non-datacenter.
-    Lève RuntimeError si le relais est inaccessible ou si la vidéo échoue
-    malgré tout (texte d'erreur Meta détecté) — l'appelant doit alors retomber
-    sur la vignette statique."""
-    import requests
-    from playwright.sync_api import sync_playwright
-
-    if not _relay_available(relay_url, proxy):
-        raise RuntimeError("Relais vidéo inaccessible (machine éteinte ou Tailscale down).")
-
-    def handle_route(route):
-        req = route.request
-        if "fbcdn.net" in req.url and any(m in req.url for m in _VIDEO_CDN_MARKERS):
-            try:
-                resp = requests.get(
-                    f"{relay_url}/relay", params={"url": req.url},
-                    headers={"X-Relay-Token": relay_token},
-                    proxies={"http": proxy, "https": proxy}, timeout=20,
-                )
-                route.fulfill(status=resp.status_code,
-                               headers={"content-type": resp.headers.get("content-type", "video/mp4")},
-                               body=resp.content)
-                return
-            except Exception:
-                pass   # laisse continuer (échouera probablement) plutôt que planter le run
-        route.continue_()
-
-    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True, args=[
-            "--no-sandbox", "--autoplay-policy=no-user-gesture-required",
-        ])
-        context = browser.new_context(viewport=VIEWPORT, device_scale_factor=DEVICE_SCALE, locale="fr-FR")
-        context.route("**/*", handle_route)
-        page = context.new_page()
-        page.goto(iframe_url, wait_until="networkidle", timeout=45_000)
-        _dismiss_cookie_banner(page)
-        page.wait_for_timeout(3_000)
-        _dismiss_cookie_banner(page, timeout_s=1.5)
-        body_text = page.evaluate("document.body.innerText") or ""
-        page.screenshot(path=out_path, full_page=True)
-        context.close()
-        browser.close()
-
-    if _ERROR_TEXT_MARKER in body_text:
-        raise RuntimeError("La vidéo n'a pas chargé malgré le relais (écran d'erreur Meta détecté).")
-    _trim_borders(out_path)
-    return out_path
-
-
-def capture_preview_via_relay_bytes(iframe_url: str, out_path: str,
-                                     relay_url: str, relay_token: str, proxy: str) -> bytes:
-    capture_preview_via_relay(iframe_url, out_path, relay_url, relay_token, proxy)
     return Path(out_path).read_bytes()

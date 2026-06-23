@@ -32,11 +32,6 @@ deployments:
     name: Cloud Run Job
     job_variables:
       image: europe-west1-docker.pkg.dev/kbn-data-hub/prefect-oss-cloud-run/pige-meta:latest
-      env:
-        # Rejoint le tailnet au démarrage (cf. entrypoint.sh) pour relayer les
-        # requêtes vidéo Meta via une machine de l'équipe (pas de TAILSCALE_AUTHKEY
-        # → le conteneur tourne sans, repli automatique sur la vignette statique).
-        TAILSCALE_AUTHKEY: '{{ prefect.blocks.secret.pige-tailscale-authkey }}'
   parameters:
     only_campaign: 0
     limit: 0

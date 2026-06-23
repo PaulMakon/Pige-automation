@@ -69,14 +69,20 @@ def group_by_campaign(tasks: list[dict]) -> dict:
 
 # ── Écriture (anti-doublon + traces) ─────────────────────────────────────────
 def record_pige(task_id, slides_url: str, headers: dict) -> None:
-    """Écrit l'URL Slides dans `📸 Pige` (anti-doublon, par tâche)."""
-    r = requests.patch(
-        f"{_url(config.TABLE_TASKS)}/{task_id}",
-        headers=headers,
-        json={config.PIGE_FIELD: slides_url},
-    )
-    r.raise_for_status()
-    print(f"[NocoDB] tâche {task_id} → {config.PIGE_FIELD} = {slides_url}")
+    """Écrit l'URL Slides dans `📸 Pige` (anti-doublon, par tâche).
+
+    >>> REMIS EN DRY-RUN (debug blocage vidéo Meta en prod) : on ne marque PAS
+    >>> les tâches comme pigées tant que le pipeline n'est pas refiabilisé,
+    >>> sinon l'anti-doublon les écarterait des prochains runs de test.
+    >>> Réactiver (décommenter le PATCH) une fois la capture vidéo réglée.
+    """
+    print(f"[DRY-RUN NocoDB] tâche {task_id} → {config.PIGE_FIELD} = {slides_url}")
+    # r = requests.patch(
+    #     f"{_url(config.TABLE_TASKS)}/{task_id}",
+    #     headers=headers,
+    #     json={config.PIGE_FIELD: slides_url},
+    # )
+    # r.raise_for_status()
 
     # TODO (commercial) — une fois le lien écrit ci-dessus, notifier le commercial
     # responsable pour qu'il vérifie la pige :
