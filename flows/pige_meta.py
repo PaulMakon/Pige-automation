@@ -160,6 +160,8 @@ def task_process_campaign(campaign_id, tasks: list[dict]) -> str | None:
         # Anti-doublon : marque chaque tâche comme pigée (cf. pige/nocodb.py)
         for t in tasks:
             nocodb.record_pige(t.get("Id"), url, headers)
+        # Notifie le·s commercial·e·s (Sales Person) — un seul commentaire/campagne.
+        nocodb.notify_sales(tasks, url, cover_nom, headers)
         return url
 
 

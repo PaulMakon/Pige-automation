@@ -69,40 +69,62 @@ def group_by_campaign(tasks: list[dict]) -> dict:
 
 # ── Écriture (anti-doublon + traces) ─────────────────────────────────────────
 def record_pige(task_id, slides_url: str, headers: dict) -> None:
-    """Écrit l'URL Slides dans `📸 Pige` (anti-doublon, par tâche).
+    """Écrit l'URL Slides dans `📸 Pige` (anti-doublon, par tâche)."""
+    r = requests.patch(
+        f"{_url(config.TABLE_TASKS)}/{task_id}",
+        headers=headers,
+        json={config.PIGE_FIELD: slides_url},
+    )
+    r.raise_for_status()
+    print(f"[NocoDB] tâche {task_id} → {config.PIGE_FIELD} = {slides_url}")
 
-    >>> REMIS EN DRY-RUN (debug blocage vidéo Meta en prod) : on ne marque PAS
-    >>> les tâches comme pigées tant que le pipeline n'est pas refiabilisé,
-    >>> sinon l'anti-doublon les écarterait des prochains runs de test.
-    >>> Réactiver (décommenter le PATCH) une fois la capture vidéo réglée.
-    """
-    print(f"[DRY-RUN NocoDB] tâche {task_id} → {config.PIGE_FIELD} = {slides_url}")
-    # r = requests.patch(
-    #     f"{_url(config.TABLE_TASKS)}/{task_id}",
-    #     headers=headers,
-    #     json={config.PIGE_FIELD: slides_url},
-    # )
-    # r.raise_for_status()
 
-    # TODO (commercial) — une fois le lien écrit ci-dessus, notifier le commercial
-    # responsable pour qu'il vérifie la pige :
-    #   1. Récupérer l'email du commercial : colonne `Sales Person` (à confirmer :
-    #      portée par la TÂCHE ou par la CAMPAGNE — `nocodb.get_campaign` renvoie déjà
-    #      le dict campagne si c'est là-bas) via `task.get("Sales Person")` ou
-    #      `campaign.get("Sales Person")`.
-    #   2. Poser un commentaire NocoDB sur l'enregistrement (tâche ou campagne) pour
-    #      le notifier. API NocoDB v2 : POST /api/v2/meta/audits/comments avec body
-    #      {"row_id": <id>, "fk_model_id": <id table>, "comment": "<texte>"}.
-    #      (vérifier la version d'API exposée par l'instance — v1 `/db/data/...`
-    #      n'a pas d'endpoint comment, c'est du v2/meta).
-    #   3. Le texte du commentaire doit cibler/mentionner le commercial pour qu'il
-    #      reçoive une notification NocoDB — tester si NocoDB déclenche une
-    #      notification simplement en citant l'email (`@email` ou `email` brut dans
-    #      le texte), ou s'il faut que le commercial soit collaborateur de la base
-    #      pour qu'un @mention fonctionne. Exemple de texte : f"📸 Pige générée pour
-    #      {nom_campagne} — à vérifier : {slides_url} (cc {sales_person_email})".
-    #   4. Gérer les erreurs sans bloquer le flow (comme pour le partage Drive) :
-    #      un échec de commentaire ne doit pas faire échouer la génération du deck.
+def _mention(user: dict) -> str | None:
+    """Jeton de mention NocoDB `@(userId|email|displayName)` pour un user du
+    champ `Sales Person` (uidt=User). Renvoie None si on n'a pas d'id+email."""
+    uid, email = user.get("id"), user.get("email")
+    if not uid or not email:
+        return None
+    return f"@({uid}|{email}|{user.get('display_name') or ''})"
+
+
+def notify_sales(tasks: list[dict], slides_url: str, campagne_nom: str, headers: dict) -> None:
+    """Poste UN commentaire NocoDB (une seule fois par campagne) mentionnant
+    le(s) commercial·e·s (`Sales Person`) des tâches, pour les prévenir que la
+    pige est dispo. Un échec ne doit PAS faire échouer le flow (best-effort).
+
+    Le commentaire est attaché à la 1ère tâche de la campagne ; la mention
+    `@(id|email|nom)` déclenche la notification NocoDB du commercial (à condition
+    qu'il soit collaborateur de la base, ce qui est le cas s'il figure dans un
+    champ User)."""
+    # Dédoublonne les commerciaux sur l'ensemble des tâches de la campagne.
+    seen, users = set(), []
+    for t in tasks:
+        for u in (t.get("Sales Person") or []):
+            if u.get("id") and u["id"] not in seen:
+                seen.add(u["id"])
+                users.append(u)
+    if not users:
+        print(f"[NocoDB] aucune Sales Person sur la campagne « {campagne_nom} » → pas de notif.")
+        return
+
+    mentions = " ".join(m for m in (_mention(u) for u in users) if m)
+    comment = (f"{mentions} 📸 La pige de « {campagne_nom} » est disponible, "
+               f"à vérifier : {slides_url}")
+    row_id = str(tasks[0].get("Id"))
+    try:
+        r = requests.post(
+            f"{config.NOCODB_BASE_URL}/api/v2/meta/comments",
+            headers=headers,
+            json={"fk_model_id": config.TABLE_TASKS, "row_id": row_id, "comment": comment},
+        )
+        if r.status_code >= 300:
+            print(f"[NocoDB] échec commentaire (tâche {row_id}, {r.status_code}): {r.text[:200]}")
+        else:
+            print(f"[NocoDB] commentaire posté sur tâche {row_id} (tag : "
+                  f"{', '.join(u['email'] for u in users)})")
+    except Exception as e:
+        print(f"[NocoDB] échec commentaire (tâche {row_id}): {e}")
 
 
 def record_previews(task_id, preview_links: list[str], headers: dict) -> None:
