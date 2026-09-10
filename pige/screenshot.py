@@ -18,6 +18,19 @@ COOKIE_BUTTONS = [
 ]
 
 
+# Temps de lecture vidéo (pas de temps d'attente réel) à dépasser avant de
+# capturer : les créas vidéo Meta enchaînent souvent plusieurs fondus (logo/
+# bandeau → titre → 1re scène) dans les ~1,5 premières secondes ; capturer sur
+# un délai fixe depuis le chargement de page est piégeux car le délai entre le
+# chargement de la page et le DÉMARRAGE de la vidéo varie selon la latence
+# réseau (capture propre en local, capture en plein fondu enchaîné sur Cloud
+# Run où le démarrage est plus lent → visuel "fantôme"/double exposition,
+# diagnostiqué le 10/09/2026 sur la campagne Histoiredelanuit). On attend donc
+# que `currentTime` de la vidéo dépasse ce seuil, pas un délai depuis le load.
+VIDEO_SAFE_CURRENT_TIME_S = 2.0
+VIDEO_WAIT_MAX_S = 6.0
+
+
 def _dismiss_cookie_banner(page, timeout_s: float = 8.0) -> bool:
     """Ferme le bandeau cookies Meta. Le bandeau apparaît parfois APRÈS le
     chargement → on poll jusqu'à timeout_s, et on s'arrête dès qu'on a cliqué."""
@@ -35,6 +48,25 @@ def _dismiss_cookie_banner(page, timeout_s: float = 8.0) -> bool:
                 continue
         page.wait_for_timeout(500)
     return False
+
+
+def _wait_past_video_intro(page, threshold_s: float = VIDEO_SAFE_CURRENT_TIME_S,
+                            max_wait_s: float = VIDEO_WAIT_MAX_S) -> None:
+    """S'il y a une vidéo, attend que sa lecture dépasse `threshold_s` (donc
+    passé les fondus d'ouverture) avant de rendre la main, plafonné à
+    max_wait_s (créa image sans <video>, ou vidéo qui ne démarre pas → repli
+    sur ce plafond, comme l'ancien délai fixe)."""
+    import time
+    has_video = page.evaluate("() => document.querySelector('video') !== null")
+    if not has_video:
+        page.wait_for_timeout(int(max_wait_s * 1000 / 2.4))  # repli image : ~2.5s comme avant
+        return
+    deadline = time.time() + max_wait_s
+    while time.time() < deadline:
+        current_time = page.evaluate("() => document.querySelector('video').currentTime")
+        if current_time >= threshold_s:
+            return
+        page.wait_for_timeout(200)
 
 
 def capture_preview(iframe_url: str, out_path: str) -> str:
@@ -62,7 +94,7 @@ def capture_preview(iframe_url: str, out_path: str) -> str:
         # networkidle : on laisse la page (et le bandeau cookies) se charger.
         page.goto(iframe_url, wait_until="networkidle", timeout=45_000)
         _dismiss_cookie_banner(page)
-        page.wait_for_timeout(2_500)   # laisse la story (image/vidéo) se peindre
+        _wait_past_video_intro(page)   # laisse la story (image/vidéo) se peindre, passé les fondus d'ouverture
         # filet : si un bandeau réapparaît, on le referme avant la capture
         _dismiss_cookie_banner(page, timeout_s=1.5)
         page.screenshot(path=out_path, full_page=True)
