@@ -18,7 +18,7 @@ TABLE_CAMPAIGNS = "muoqm3xbb9vtv0v"   # ADVERTISING_CAMPAIGNS
 TASK_TYPE_PIGE   = "SOCIAL DISPLAY"            # `Type de Tâche` (comparé en MAJUSCULES)
 STATUS_PIGE      = ["EN COURS DE SPONSORISATION", "SCHEDULED"]  # `Status`
 PIGE_FIELD       = "📸 Pige"                   # anti-doublon + URL Slides (par tâche)
-PREVIEWS_FIELD   = "Previews"                  # lien preview Meta (par tâche)
+PREVIEWS_FIELD   = "💚 Previews"                # lien preview Meta (par tâche) — vrai nom NocoDB vérifié 16/09/2026, corrigé bien que record_previews soit en dry-run
 
 # ── Meta ─────────────────────────────────────────────────────────────────────
 META_GRAPH = "https://graph.facebook.com/v19.0"

@@ -108,7 +108,7 @@ _VARIANT_RE = re.compile(r"_(Actu|Date)(?:_Gracieux)?$", re.IGNORECASE)
 def platforms_from_adset_name(name: str, fallback_plateformes: str = "") -> list[str]:
     """Déduit les plateformes rendues depuis le préfixe [IG]/[FB]/[META].
 
-    Repli sur le champ NocoDB `Plateformes` (chaîne CSV) si pas de préfixe.
+    Repli sur le champ NocoDB `Plateforme(s)` (chaîne CSV) si pas de préfixe.
     Ne renvoie que des plateformes Meta (instagram / facebook).
     """
     head = (name or "").strip().upper()

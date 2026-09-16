@@ -52,7 +52,9 @@ def _render_task(task: dict, campaign: dict, token: str, workdir: str, headers: 
         return None
     adset_id, adset_name = resolved
 
-    platforms = meta.platforms_from_adset_name(adset_name, str(task.get("Plateformes") or ""))
+    # "Plateforme(s)" est le vrai nom de colonne NocoDB (repli seulement, le
+    # préfixe [IG]/[FB]/[META] de l'adset est prioritaire — cf. platforms_from_adset_name).
+    platforms = meta.platforms_from_adset_name(adset_name, str(task.get("Plateforme(s)") or task.get("Plateformes") or ""))
     if not platforms:
         logger.warning(f"Tâche {task.get('Id')} : aucune plateforme Meta → skip.")
         return None

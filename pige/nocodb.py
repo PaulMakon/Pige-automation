@@ -41,7 +41,12 @@ def select_pige_tasks(headers: dict) -> list[dict]:
     for t in rows:
         if str(t.get("Type de Tâche") or "").strip().upper() != config.TASK_TYPE_PIGE:
             continue
-        plats = str(t.get("Plateformes") or "").lower()
+        # "Plateformes" (sans le "(s)") est l'ancien nom de colonne — le vrai
+        # titre NocoDB est "Plateforme(s)" (vérifié en direct le 16/09/2026,
+        # même bug trouvé et corrigé dans prefect-automation/wehbook-relay).
+        # Avec l'ancien nom, ce filtre ne matchait jamais rien : select_pige_tasks
+        # renvoyait toujours une liste vide, quelle que soit la vraie donnée.
+        plats = str(t.get("Plateforme(s)") or t.get("Plateformes") or "").lower()
         if "instagram" not in plats and "facebook" not in plats:
             continue
         if str(t.get(config.PIGE_FIELD) or "").strip():   # déjà pigée
